@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Огоньки для тебя</title>
+<meta name="claude:search" content="A New Year greeting made of glowing particles: a pixel envelope opens, small lights appear one per day, gather into a 3D heart, then into a Christmas tree with snow and fireworks. Tap the sky to launch a firework.">
+<style>
+:root{color-scheme:dark;box-sizing:border-box}
+html,body{margin:0;height:100%;background:#050407;overflow:hidden}
+body{display:flex;flex-direction:column}
+canvas{width:100%;flex:1;min-height:0;display:block}
+#mac{height:29%;margin:0 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:#100e15;border:1px solid #2b2733;border-radius:10px;overflow:hidden}
+#mac header{height:24px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:1px solid #2b2733;font:10px monospace;color:#77717f}
+#mac i{width:9px;height:9px;border-radius:50%;background:#ff5f57}
+#mac i:nth-child(2){background:#febc2e}
+#mac i:nth-child(3){background:#28c840}
+#mac span{margin-left:8px}
+#code{margin:0;padding:4px 10px;font:10px/14px Menlo,Consolas,monospace;color:#d8d4de;white-space:pre}
+.k{color:#ff6b9d}.n{color:#ffb86c}.s{color:#a8e6a1}.m{color:#6f687a}
+#msg{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;color:#ffe6ee;font:15px Georgia,serif;text-shadow:0 0 10px #000,0 0 4px #000;transition:opacity .8s;pointer-events:none}
+#msg h1{margin:0;font:italic 25px Georgia,serif}
+#msg b{display:block;font:bold 28px monospace;color:#ffc47a}
+#msg p{margin:4px 0}
+#env{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="mac"><header><i></i><i></i><i></i><span>love.py — main()</span></header><pre id="code"></pre></div>
+<div id="msg"></div>
+<canvas id="env" role="button" aria-label="Открыть письмо"></canvas>
+<script id="s">
+const $ = id => document.getElementById(id);
+const cv = $("c"), gl = cv.getContext("webgl"), code = $("code"), msg = $("msg"), mac = $("mac");
+const SINCE = new Date(2024,0,3);
+const DAYS = Math.max(1, Math.floor((Date.now()-SINCE)/864e5));
+const R = Math.random, PI = Math.PI, S = Math.sin, C = Math.cos;
+
+// ---------- частицы: небо -> сердце -> ёлка ----------
+const heartF = (x,y,z) => Math.pow(x*x+2.25*z*z+y*y-1,3) - x*x*y*y*y - .1125*z*z*y*y*y;
+function heart(fill) {
+  let x=R()*2-1, y=R()*2-1, z=R()*2-1;
+  const l = Math.hypot(x,y,z); x/=l; y/=l; z/=l;
+  let lo=0, hi=2;
+  for (let i=0;i<18;i++) { const m=(lo+hi)/2; heartF(x*m,y*m,z*m)<0 ? lo=m : hi=m; }
+  const k = lo*(fill ? Math.pow(R(),.3) : .99+R()*.025)*1.15;
+  return [x*k, y*k-.3, z*k];
+}
+const cone = h => (1-h)*1.3*(.55+.45*(1-(h*7)%1)) + .03;
+const D = [], N = 15000;
+for (let i=0;i<N;i++) {
+  const day = i<DAYS;
+  const sky = [(R()-.5)*3.2, (R()-.5)*3.8-.2, (R()-.5)*2];
+  const hp = heart(!day && i%3===0);
+  let tp, tc, size;
+  const hc = day ? (i%2 ? [1,.74,.4] : [1,.45,.65]) : [.75+R()*.25, .07+R()*.2, .25+R()*.25].map(v=>v*.5);
+  if (day) {            // гирлянда: дни по порядку снизу вверх
+    const h = i/DAYS*.93, a = h*PI*13, r = cone(h)*.3+(1-h)*.92+.08;
+    tp = [C(a)*r+(R()-.5)*.05, -1.55+h*2.7+(R()-.5)*.05, S(a)*r+(R()-.5)*.05];
+    tc = [[1,.75,.3],[1,.35,.45],[.45,.75,1]][i%3];
+    size = .05+R()*.025;
+  } else if (i<DAYS+600) {   // звезда
+    const a = R()*PI*2, seg = (a/(PI*2)*10)%2, edge = .09+.17*Math.abs(1-seg), k = Math.sqrt(R());
+    tp = [S(a)*edge*k, 1.3+C(a)*edge*k, (R()-.5)*.08];
+    tc = [.55,.4,.12]; size = .04;
+  } else if (i<DAYS+1100) {  // ствол
+    tp = [(R()-.5)*.24, -1.6-R()*.3, (R()-.5)*.24];
+    tc = [.3,.15,.07]; size = .04;
+  } else {                   // ветки
+    const h = 1-Math.sqrt(R()), a = R()*PI*2, r = cone(h)*Math.pow(R(),.25);
+    tp = [C(a)*r, -1.55+h*2.75-r*.12, S(a)*r];
+    tc = R()<.04 ? [.8,.9,.85] : [.03+R()*.08, .2+R()*.3, .14+R()*.14].map(v=>v*.8);
+    size = .032+R()*.015;
+  }
+  if (i===0 || i===DAYS-1) size = .2;
+  D.push(...sky, ...hp, ...tp, ...hc, ...tc, size, day ? i/DAYS*5.5 : 6.5+R());
+}
+
+// ---------- WebGL со свечением ----------
+function program(vs) {
+  const p = gl.createProgram();
+  const fs = `precision mediump float; varying vec3 vc;
+  void main(){float d=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vc*(exp(-d*d*5.)+.35*smoothstep(.45,.1,d)),1.);}`;
+  for (const [t,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]) {
+    const h = gl.createShader(t); gl.shaderSource(h,src); gl.compileShader(h); gl.attachShader(p,h);
+  }
+  gl.linkProgram(p); return p;
+}
+const main = program(`attribute vec3 a,b,c,hc,tc; attribute float size,delay;
+uniform float T,F; uniform vec2 res; varying vec3 vc;
+void main(){
+  float r=fract(sin(a.x*91.7+a.y*47.3)*4375.5);
+  float show=clamp((T-delay)*2.5,0.,1.);
+  float m1=smoothstep(0.,1.,(T-7.-r)/1.8), m2=smoothstep(0.,1.,(T-15.-r)/1.8);
+  float beat=1.+.06*pow(max(0.,sin(T*4.2)),8.)*(1.-m2);
+  vec3 p=mix(mix(a,b*beat,m1),c,m2);
+  float yaw=mix(sin(T*.8)*.55*m1, (T-15.)*.45, m2) + sin(m1*3.14159)*1.6 + sin(m2*3.14159)*2.;
+  float cs=cos(yaw), sn=sin(yaw);
+  p=vec3(cs*p.x+sn*p.z, p.y, cs*p.z-sn*p.x);
+  float q=6.-p.z;
+  gl_Position=vec4(p.x*F*2./q/res.x, p.y*F*2./q/res.y, 0., 1.);
+  float flash=1.+2.*(1.-clamp((T-delay)*1.5,0.,1.));
+  gl_PointSize=max(1.5,size*F/q*1.7*flash)*show;
+  float tw=.8+.2*sin(T*(2.+r*4.)+r*40.);
+  vc=mix(mix(hc,hc,m1),tc,m2)*tw*show;
+}`);
+const fx = program(`attribute vec2 p; attribute vec3 col; attribute float s; varying vec3 vc;
+void main(){gl_Position=vec4(p,0.,1.); gl_PointSize=s; vc=col;}`);
+
+const mb = gl.createBuffer(), fb = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER,mb);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(D),gl.STATIC_DRAW);
+function use(prog, buf, layout, stride) {
+  gl.useProgram(prog); gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+  for (let i=0;i<8;i++) gl.disableVertexAttribArray(i);
+  let off = 0;
+  for (const [name,n] of layout) {
+    const l = gl.getAttribLocation(prog,name);
+    gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l,n,gl.FLOAT,false,stride*4,off*4); off += n;
+  }
+}
+
+// ---------- снег и салют ----------
+const snow = Array.from({length:220}, () => [R()*2-1, R()*2, R()]);
+let sparks = [], nextBoom = 0;
+function boom(x,y) {       // салют в форме сердца
+  const col = [[1,.45,.65],[1,.75,.35],[.5,.75,1]][R()*3|0];
+  for (let i=0;i<110;i++) {
+    const a = i/110*PI*2, k = i%3 ? 1 : .55;
+    sparks.push({x, y, col, t:performance.now(),
+      vx:16*S(a)**3*k/16*.34, vy:(13*C(a)-5*C(2*a)-2*C(3*a)-C(4*a))*k/16*.34});
+  }
+}
+let start = Infinity, opened = 0;
+const born0 = performance.now();
+// ---------- пиксельный конверт ----------
+const env = $("env"), e2 = env.getContext("2d");
+const off = document.createElement("canvas"); off.width = 150; off.height = 170;
+const o2 = off.getContext("2d", {willReadFrequently:true});
+const PIX = [];
+function layer(tag, paint) {
+  o2.clearRect(0,0,150,170); o2.textAlign = "center"; paint();
+  const d = o2.getImageData(0,0,150,170).data;
+  for (let i=0; i<d.length; i+=4) if (d[i+3]>110) {
+    const x = (i/4)%150, y = (i/4)/150|0;
+    PIX.push({x, y, tag, c:`rgb(${d[i]},${d[i+1]},${d[i+2]})`, a:R()*PI*2, r:R()});
+  }
+}
+const poly = (col, pts) => { o2.fillStyle = col; o2.beginPath(); pts.forEach(p => o2.lineTo(...p)); o2.fill(); };
+layer("body", () => {
+  poly("#eba0b8", [[20,45],[130,45],[130,118],[20,118]]);
+  poly("#e28ea9", [[20,118],[75,80],[130,118]]);
+});
+layer("flap", () => poly("#d27690", [[20,45],[130,45],[75,92]]));
+layer("heart", () => {
+  o2.fillStyle = "#8f1240"; o2.beginPath(); o2.moveTo(75,100);
+  o2.bezierCurveTo(55,88,62,76,75,86); o2.bezierCurveTo(88,76,95,88,75,100); o2.fill();
+});
+layer("text", () => {
+  o2.fillStyle = "#ffe3ec"; o2.font = "italic 18px Georgia"; o2.fillText("Тебе письмо",75,24);
+  o2.font = "13px Georgia"; o2.fillText("открыть",75,146);
+});
+
+env.onclick = () => {
+  if (opened) return;
+  opened = performance.now(); start = opened+800;
+};
+function envelope(now) {
+  const dpr = Math.min(devicePixelRatio,2), W2 = env.clientWidth*dpr|0, H2 = env.clientHeight*dpr|0;
+  if (env.width!==W2 || env.height!==H2) { env.width = W2; env.height = H2; }
+  const T = (now-born0)/1000, o = opened ? (now-opened)/1000 : 0;
+  if (o>2.2) { env.style.display = "none"; return; }
+  e2.clearRect(0,0,W2,H2);
+  e2.globalAlpha = 1-Math.min(1,Math.max(0,(o-.6)/1));
+  e2.fillStyle = "#050407"; e2.fillRect(0,0,W2,H2);
+  const cell = Math.min(W2/150, H2/190), ox = (W2-150*cell)/2, oy = (H2-170*cell)/2;
+  const flip = Math.cos(PI*Math.min(1,o/.6)), fly2 = Math.max(0,o-.6);
+  const scan = (T*60)%220, glitch = T%2.6 > 2.48;
+  for (const p of PIX) {
+    const k = 1-Math.pow(1-Math.min(1,Math.max(0,(T-p.r*.6)/1)),3);
+    let x = p.x, y = p.y;
+    if (p.tag==="flap") y = 45+(y-45)*flip;
+    if (p.tag==="heart") { y -= Math.min(o,.6)*40; const b = 1+.08*S(T*5); x = 75+(x-75)*b; }
+    x += (1-k)*C(p.a)*90; y += (1-k)*S(p.a)*90;
+    if (glitch && (p.y>>3)%3===0) x += S(p.y+T*40)*3;
+    x += C(p.a)*fly2*fly2*70 + S(p.y*.1+fly2*6)*fly2*14;
+    y += S(p.a)*fly2*fly2*50 - fly2*40;
+    e2.globalAlpha = Math.max(0, k*(1-fly2/(.7+p.r*.8))) * (Math.abs(p.y-scan)<4 ? 1 : .86);
+    e2.fillStyle = p.c;
+    e2.fillRect(ox+x*cell, oy+y*cell, cell*.82, cell*.82);
+  }
+  e2.globalAlpha = 1;
+}
+
+
+cv.onclick = e => {
+  const b = cv.getBoundingClientRect();
+  if (performance.now()-start > 16000) boom((e.clientX-b.left)/b.width*2-1, 1-(e.clientY-b.top)/b.height*2);
+};
+
+const word = (n,a,b,c) => n%10===1 && n%100!==11 ? a : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? b : c;
+const PY = `# один огонёк = один наш день
+day = date(2024, 1, 3)
+while day <= today:
+    sky.light(day)
+    day += timedelta(days=1)
+
+heart = gather(sky.lights)
+heart.beat()
+
+tree = grow(heart)
+tree.garland = sky.lights
+tree.star = "ты"
+
+while True:
+    snow.fall()
+    fireworks(shape="heart")
+    love += 1  # и так каждый день`.split("\n");
+const hl = l => l.replace(/(#.*)|("[^"]*")|\b(def|for|in|while|return|True)\b|\b(\d+(?:\.\d+)?)\b/g,
+  (x,m,st,k,n) => `<span class="${m?"m":st?"s":k?"k":"n"}">${x}</span>`);
+
+let last = "";
+function text(t) {
+  if (t<7.2) {
+    const n = Math.max(1, Math.min(DAYS, Math.ceil(t/5.5*DAYS)));
+    const d = new Date(2024,0,3+n-1).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+    return `<b>день ${n}</b><p>${d}</p>`;
+  }
+  if (t<9) return "";
+  if (t<15) return "<h1>Каждый огонёк —<br>один наш день</h1>";
+  if (t<17.5) return "";
+  return `<h1>С Новым годом, любимая</h1><p>мы вместе ${DAYS} ${word(DAYS,"день","дня","дней")}</p><p>Пусть новый год добавит ещё 365 огоньков ♥</p><p style="font-size:12px;color:#b9a3ad">нажми на небо ✦</p>`;
+}
+
+function loop(now) {
+  envelope(now);
+  const t = Math.max(0,(now-start)/1000), dpr = Math.min(devicePixelRatio,2);
+  const w = cv.clientWidth*dpr|0, h = cv.clientHeight*dpr|0;
+  if (cv.width!==w || cv.height!==h) { cv.width=w; cv.height=h; }
+  gl.viewport(0,0,w,h);
+  gl.clearColor(.02,.016,.04,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE);
+
+  use(main, mb, [["a",3],["b",3],["c",3],["hc",3],["tc",3],["size",1],["delay",1]], 17);
+  gl.uniform1f(gl.getUniformLocation(main,"T"), t);
+  gl.uniform1f(gl.getUniformLocation(main,"F"), Math.min(w/3.1, h/4.6)*6);
+  gl.uniform2f(gl.getUniformLocation(main,"res"), w, h);
+  gl.drawArrays(gl.POINTS,0,N);
+
+  const v = [];
+  for (const [x,y,z] of snow) {
+    const yy = 1-((y+now/1000*(.05+z*.09))%2);
+    const b = .15+z*.35;
+    v.push(x+S(now/900+z*30)*.03, yy, b,b,b*1.15, (2+z*4)*dpr);
+  }
+  if (t>17.5 && now>nextBoom) { boom(R()*1.4-.7, R()*.5+.05); nextBoom = now+1700+R()*900; }
+  sparks = sparks.filter(p => now-p.t<1800);
+  for (const p of sparks) {
+    const a = (now-p.t)/1000, e = 1-Math.exp(-a*3), f = 1-a/1.8;
+    v.push(p.x+p.vx*e*Math.min(1,h/w), p.y+p.vy*e*Math.min(1,w/h)-a*a*.06,
+           p.col[0]*f, p.col[1]*f, p.col[2]*f, (3+5*f)*dpr);
+  }
+  use(fx, fb, [["p",2],["col",3],["s",1]], 6);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);
+  gl.drawArrays(gl.POINTS,0,v.length/6);
+
+  let chars = Math.floor(t*40), line = 0;
+  while (chars>PY[line%PY.length].length) chars -= PY[line++%PY.length].length+1;
+  const rows = Math.max(1, Math.floor((mac.clientHeight-32)/14));
+  let out = "";
+  for (let i=Math.max(0,line-rows+1); i<=line; i++) {
+    const l = PY[i%PY.length];
+    out += (i<line ? hl(l) : hl(l.slice(0,Math.max(0,chars)))+"▌")+"\n";
+  }
+  code.innerHTML = out;
+
+  const html = text(t);
+  if (html && html!==last) msg.innerHTML = last = html;
+  msg.style.opacity = html && t>0 ? 1 : 0;
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
