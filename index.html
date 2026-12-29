@@ -7,7 +7,7 @@
 <meta name="claude:search" content="A New Year greeting made of glowing particles: a pixel envelope opens, small lights appear one per day, gather into a 3D heart, then into a Christmas tree with snow and fireworks. Tap the sky to launch a firework.">
 <style>
 :root{color-scheme:dark;box-sizing:border-box}
-html,body{margin:0;height:100%;background:#050407;overflow:hidden}
+html,body{margin:0;height:100%;background:#03040a;overflow:hidden}
 body{display:flex;flex-direction:column}
 canvas{width:100%;flex:1;min-height:0;display:block}
 #mac{height:29%;margin:0 8px calc(env(safe-area-inset-bottom,0px) + 8px);background:#100e15;border:1px solid #2b2733;border-radius:10px;overflow:hidden}
@@ -18,17 +18,21 @@ canvas{width:100%;flex:1;min-height:0;display:block}
 #mac span{margin-left:8px}
 #code{margin:0;padding:4px 10px;font:10px/14px Menlo,Consolas,monospace;color:#d8d4de;white-space:pre}
 .k{color:#ff6b9d}.n{color:#ffb86c}.s{color:#a8e6a1}.m{color:#6f687a}
-#msg{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;color:#ffe6ee;font:15px Georgia,serif;text-shadow:0 0 10px #000,0 0 4px #000;transition:opacity .8s;pointer-events:none}
+#msg{position:fixed;left:8px;right:8px;top:calc(env(safe-area-inset-top,0px) + 14px);text-align:center;color:#dfe6ff;font:15px Georgia,serif;text-shadow:0 0 10px #000,0 0 4px #000;transition:opacity .8s;pointer-events:none}
 #msg h1{margin:0;font:italic 25px Georgia,serif}
-#msg b{display:block;font:bold 28px monospace;color:#ffc47a}
+#msg b{display:block;font:bold 28px monospace;color:#9bb4ff}
 #msg p{margin:4px 0}
 #env{position:fixed;inset:0;width:100%;height:100%;cursor:pointer}
+#tip{position:fixed;transform:translateX(-50%);padding:6px 12px;border-radius:10px;background:#0d1122ee;border:1px solid #9bb4ff;color:#dfe6ff;font:13px Georgia,serif;text-align:center;white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none}
+#msg h1{letter-spacing:1px;text-shadow:0 0 14px #5a74e0}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="mac"><header><i></i><i></i><i></i><span>love.py — main()</span></header><pre id="code"></pre></div>
+<div id="mac"><header><i></i><i></i><i></i><span>meteor.py — main()</span></header><pre id="code"></pre></div>
 <div id="msg"></div>
+<div id="tip"></div>
+<audio id="song" src="song.mp3" loop preload="auto"></audio>
 <canvas id="env" role="button" aria-label="Открыть письмо"></canvas>
 <script id="s">
 const $ = id => document.getElementById(id);
@@ -48,32 +52,33 @@ function heart(fill) {
   return [x*k, y*k-.3, z*k];
 }
 const cone = h => (1-h)*1.3*(.55+.45*(1-(h*7)%1)) + .03;
-const D = [], N = 15000;
+const D = [], N = 15000, gar = [];
 for (let i=0;i<N;i++) {
   const day = i<DAYS;
   const sky = [(R()-.5)*3.2, (R()-.5)*3.8-.2, (R()-.5)*2];
   const hp = heart(!day && i%3===0);
   let tp, tc, size;
-  const hc = day ? (i%2 ? [1,.74,.4] : [1,.45,.65]) : [.75+R()*.25, .07+R()*.2, .25+R()*.25].map(v=>v*.5);
+  const hc = day ? (i%2 ? [.55,.72,1] : [.75,.52,1]) : [.18+R()*.2, .18+R()*.22, .75+R()*.25].map(v=>v*.45);
   if (day) {            // гирлянда: дни по порядку снизу вверх
     const h = i/DAYS*.93, a = h*PI*13, r = cone(h)*.3+(1-h)*.92+.08;
     tp = [C(a)*r+(R()-.5)*.05, -1.55+h*2.7+(R()-.5)*.05, S(a)*r+(R()-.5)*.05];
-    tc = [[1,.75,.3],[1,.35,.45],[.45,.75,1]][i%3];
-    size = .05+R()*.025;
+    tc = [[.4,.6,.95],[.55,.2,.85],[.9,.62,.3]][(i/9|0)%3];
+    size = .042+R()*.02;
   } else if (i<DAYS+600) {   // звезда
     const a = R()*PI*2, seg = (a/(PI*2)*10)%2, edge = .09+.17*Math.abs(1-seg), k = Math.sqrt(R());
     tp = [S(a)*edge*k, 1.3+C(a)*edge*k, (R()-.5)*.08];
-    tc = [.55,.4,.12]; size = .04;
+    tc = [.55,.68,.95]; size = .048;
   } else if (i<DAYS+1100) {  // ствол
     tp = [(R()-.5)*.24, -1.6-R()*.3, (R()-.5)*.24];
-    tc = [.3,.15,.07]; size = .04;
+    tc = [.1,.1,.28]; size = .04;
   } else {                   // ветки
     const h = 1-Math.sqrt(R()), a = R()*PI*2, r = cone(h)*Math.pow(R(),.25);
     tp = [C(a)*r, -1.55+h*2.75-r*.12, S(a)*r];
-    tc = R()<.04 ? [.8,.9,.85] : [.03+R()*.08, .2+R()*.3, .14+R()*.14].map(v=>v*.8);
+    tc = R()<.04 ? [.8,.85,1] : [.04+R()*.06, .12+R()*.18, .35+R()*.3].map(v=>v*.8);
     size = .032+R()*.015;
   }
   if (i===0 || i===DAYS-1) size = .2;
+  if (day) gar.push(tp);
   D.push(...sky, ...hp, ...tp, ...hc, ...tc, size, day ? i/DAYS*5.5 : 6.5+R());
 }
 
@@ -103,7 +108,9 @@ void main(){
   float flash=1.+2.*(1.-clamp((T-delay)*1.5,0.,1.));
   gl_PointSize=max(1.5,size*F/q*1.7*flash)*show;
   float tw=.8+.2*sin(T*(2.+r*4.)+r*40.);
-  vc=mix(mix(hc,hc,m1),tc,m2)*tw*show;
+  float nl=dot(normalize(vec3(p.x,p.y+.3,p.z)+.001), normalize(vec3(-.5,.55,.65)));
+  float light=.3+1.1*pow(max(0.,nl),1.6)+.35*pow(1.-abs(p.z)/1.3,3.);
+  vc=mix(hc*mix(1.,light,m1),tc,m2)*tw*show;
 }`);
 const fx = program(`attribute vec2 p; attribute vec3 col; attribute float s; varying vec3 vc;
 void main(){gl_Position=vec4(p,0.,1.); gl_PointSize=s; vc=col;}`);
@@ -125,7 +132,7 @@ function use(prog, buf, layout, stride) {
 const snow = Array.from({length:220}, () => [R()*2-1, R()*2, R()]);
 let sparks = [], nextBoom = 0;
 function boom(x,y) {       // салют в форме сердца
-  const col = [[1,.45,.65],[1,.75,.35],[.5,.75,1]][R()*3|0];
+  const col = [[.5,.7,1],[.75,.52,1],[.9,.95,1]][R()*3|0];
   for (let i=0;i<110;i++) {
     const a = i/110*PI*2, k = i%3 ? 1 : .55;
     sparks.push({x, y, col, t:performance.now(),
@@ -149,22 +156,22 @@ function layer(tag, paint) {
 }
 const poly = (col, pts) => { o2.fillStyle = col; o2.beginPath(); pts.forEach(p => o2.lineTo(...p)); o2.fill(); };
 layer("body", () => {
-  poly("#eba0b8", [[20,45],[130,45],[130,118],[20,118]]);
-  poly("#e28ea9", [[20,118],[75,80],[130,118]]);
+  poly("#5a6bb5", [[20,45],[130,45],[130,118],[20,118]]);
+  poly("#48579c", [[20,118],[75,80],[130,118]]);
 });
-layer("flap", () => poly("#d27690", [[20,45],[130,45],[75,92]]));
+layer("flap", () => poly("#3a477f", [[20,45],[130,45],[75,92]]));
 layer("heart", () => {
-  o2.fillStyle = "#8f1240"; o2.beginPath(); o2.moveTo(75,100);
+  o2.fillStyle = "#dfe8ff"; o2.beginPath(); o2.moveTo(75,100);
   o2.bezierCurveTo(55,88,62,76,75,86); o2.bezierCurveTo(88,76,95,88,75,100); o2.fill();
 });
 layer("text", () => {
-  o2.fillStyle = "#ffe3ec"; o2.font = "italic 18px Georgia"; o2.fillText("Тебе письмо",75,24);
+  o2.fillStyle = "#cfdcff"; o2.font = "italic 18px Georgia"; o2.fillText("Тебе письмо",75,24);
   o2.font = "13px Georgia"; o2.fillText("открыть",75,146);
 });
 
 env.onclick = () => {
   if (opened) return;
-  opened = performance.now(); start = opened+800;
+  opened = performance.now(); start = opened+800; $("song").play().catch(() => {});
 };
 function envelope(now) {
   const dpr = Math.min(devicePixelRatio,2), W2 = env.clientWidth*dpr|0, H2 = env.clientHeight*dpr|0;
@@ -173,7 +180,7 @@ function envelope(now) {
   if (o>2.2) { env.style.display = "none"; return; }
   e2.clearRect(0,0,W2,H2);
   e2.globalAlpha = 1-Math.min(1,Math.max(0,(o-.6)/1));
-  e2.fillStyle = "#050407"; e2.fillRect(0,0,W2,H2);
+  e2.fillStyle = "#03040a"; e2.fillRect(0,0,W2,H2);
   const cell = Math.min(W2/150, H2/190), ox = (W2-150*cell)/2, oy = (H2-170*cell)/2;
   const flip = Math.cos(PI*Math.min(1,o/.6)), fly2 = Math.max(0,o-.6);
   const scan = (T*60)%220, glitch = T%2.6 > 2.48;
@@ -194,29 +201,51 @@ function envelope(now) {
 }
 
 
+const tip = $("tip"); let tipTimer;
+let meteors = [], hit = false, nextSmall = 0;
+function meteor(x,y,explode,dur,big=1) { meteors.push({x,y,explode,dur,big,t:performance.now()}); }
 cv.onclick = e => {
-  const b = cv.getBoundingClientRect();
-  if (performance.now()-start > 16000) boom((e.clientX-b.left)/b.width*2-1, 1-(e.clientY-b.top)/b.height*2);
+  const t = (performance.now()-start)/1000;
+  if (!(t>17)) return;
+  const b = cv.getBoundingClientRect(), W = b.width, H = b.height;
+  const x = e.clientX-b.left, y = e.clientY-b.top, F = Math.min(W/3.1, H/4.6)*6;
+  const yaw = (t-15)*.45, cs = C(yaw), sn = S(yaw);
+  let best = -1, min = 20;
+  gar.forEach((p,i) => {
+    const px = cs*p[0]+sn*p[2], pz = cs*p[2]-sn*p[0];
+    if (pz < -.15) return;
+    const d = Math.hypot(W/2+px*F/(6-pz)-x, H/2-p[1]*F/(6-pz)-y);
+    if (d<min) { min = d; best = i; }
+  });
+  meteor(x/W*2-1, 1-y/H*2, true, 600);
+  if (best<0) return;
+  const date = new Date(2024,0,3+best).toLocaleDateString("ru-RU",{day:"numeric",month:"long",year:"numeric"});
+  tip.innerHTML = `<b>наш день №${best+1}</b><br>${date}`;
+  tip.style.left = Math.max(80,Math.min(W-80,x))+"px";
+  tip.style.top = (b.top+y-56)+"px";
+  tip.style.opacity = 1;
+  clearTimeout(tipTimer); tipTimer = setTimeout(() => tip.style.opacity = 0, 2600);
 };
 
 const word = (n,a,b,c) => n%10===1 && n%100!==11 ? a : n%10>=2 && n%10<=4 && (n%100<12 || n%100>14) ? b : c;
-const PY = `# один огонёк = один наш день
+const PY = `# одна звезда = один наш день
 day = date(2024, 1, 3)
 while day <= today:
     sky.light(day)
     day += timedelta(days=1)
 
-heart = gather(sky.lights)
+meteor = Meteor(speed=9000)
+meteor.fall(to=sky.center)
+
+heart = gather(sky.stars)
 heart.beat()
 
-tree = grow(heart)
-tree.garland = sky.lights
-tree.star = "ты"
+tree = freeze(heart)
+tree.garland = sky.stars
 
 while True:
-    snow.fall()
-    fireworks(shape="heart")
-    love += 1  # и так каждый день`.split("\n");
+    meteor.fall()
+    wish("быть с тобой")`.split("\n");
 const hl = l => l.replace(/(#.*)|("[^"]*")|\b(def|for|in|while|return|True)\b|\b(\d+(?:\.\d+)?)\b/g,
   (x,m,st,k,n) => `<span class="${m?"m":st?"s":k?"k":"n"}">${x}</span>`);
 
@@ -228,9 +257,9 @@ function text(t) {
     return `<b>день ${n}</b><p>${d}</p>`;
   }
   if (t<9) return "";
-  if (t<15) return "<h1>Каждый огонёк —<br>один наш день</h1>";
+  if (t<15) return "<h1>каждая звезда —<br>один наш день</h1>";
   if (t<17.5) return "";
-  return `<h1>С Новым годом, любимая</h1><p>мы вместе ${DAYS} ${word(DAYS,"день","дня","дней")}</p><p>Пусть новый год добавит ещё 365 огоньков ♥</p><p style="font-size:12px;color:#b9a3ad">нажми на небо ✦</p>`;
+  return `<h1>С Новым годом, любимая</h1><p>мы вместе ${DAYS} ${word(DAYS,"день","дня","дней")}</p><p>пусть новый год добавит ещё 365 звёзд ♥</p><p style="color:#9bb4ff">поймай звезду на ёлке или позови метеорит ☄</p>`;
 }
 
 function loop(now) {
@@ -239,7 +268,7 @@ function loop(now) {
   const w = cv.clientWidth*dpr|0, h = cv.clientHeight*dpr|0;
   if (cv.width!==w || cv.height!==h) { cv.width=w; cv.height=h; }
   gl.viewport(0,0,w,h);
-  gl.clearColor(.02,.016,.04,1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.clearColor(.012,.016,.04,1); gl.clear(gl.COLOR_BUFFER_BIT);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE,gl.ONE);
 
   use(main, mb, [["a",3],["b",3],["c",3],["hc",3],["tc",3],["size",1],["delay",1]], 17);
@@ -254,7 +283,20 @@ function loop(now) {
     const b = .15+z*.35;
     v.push(x+S(now/900+z*30)*.03, yy, b,b,b*1.15, (2+z*4)*dpr);
   }
-  if (t>17.5 && now>nextBoom) { boom(R()*1.4-.7, R()*.5+.05); nextBoom = now+1700+R()*900; }
+  if (t>0 && now>nextSmall) { meteor(R()*2-.8, R()*1.4-.4, false, 900+R()*700, .5); nextSmall = now+350+R()*600; }
+  if (t>6.2 && !hit) { hit = true; meteor(0, .05, true, 1100, 2.4); }
+  if (t>17.5 && now>nextBoom) { meteor(R()*1.4-.7, R()*.5+.05, true, 900); nextBoom = now+2000+R()*900; }
+  meteors = meteors.filter(m => {
+    const k = (now-m.t)/m.dur;
+    for (let j=0; j<45; j++) {
+      const q = k-j*.012;
+      if (q<0 || q>1) continue;
+      const f = (1-j/45)*(m.big<1 ? Math.sin(q*PI)*.8 : 1);
+      v.push(m.x+(1-q)*.9, m.y+(1-q)*.8, .65*f, .78*f, f, (2+9*f*m.big)*dpr);
+    }
+    if (m.explode && k>=1) { boom(m.x,m.y); m.explode = false; }
+    return k<1.6;
+  });
   sparks = sparks.filter(p => now-p.t<1800);
   for (const p of sparks) {
     const a = (now-p.t)/1000, e = 1-Math.exp(-a*3), f = 1-a/1.8;
